@@ -1,0 +1,1172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1400">
+<title>Newpaper — Architecture</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400&family=Source+Serif+4:ital,wght@0,300;0,400;0,600;1,300&family=JetBrains+Mono:wght@300;400;500&family=Instrument+Serif:ital@0;1&display=swap');
+
+  :root {
+    --ink: #121110;
+    --ink-light: #1a1814;
+    --paper: #f0ebe3;
+    --sepia: #c4a87c;
+    --sepia-dark: #8b7355;
+    --charcoal: #2a2520;
+    --warm-gray: #6b5e52;
+    --muted: #9b8e7e;
+    --openai-green: #10a37f;
+    --openai-bg: #0d1f1a;
+    --train-amber: #d4a017;
+    --train-bg: #1f1a0d;
+    --output-gold: #c9a84c;
+    --ig-pink: #c13584;
+    --x-white: #e7e9ea;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--ink);
+    color: var(--paper);
+    font-family: 'Source Serif 4', Georgia, serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* === MASTHEAD === */
+  .masthead {
+    text-align: center;
+    padding: 44px 40px 28px;
+    border-bottom: 3px double var(--sepia-dark);
+    position: relative;
+  }
+
+  .masthead::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 50%;
+    transform: translateX(-50%);
+    width: 70%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--sepia-dark), transparent);
+  }
+
+  .edition {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: var(--sepia);
+    margin-bottom: 6px;
+    opacity: 0;
+    animation: fadeUp 0.7s ease forwards 0.1s;
+  }
+
+  .masthead h1 {
+    font-family: 'Playfair Display', serif;
+    font-weight: 900;
+    font-size: 68px;
+    letter-spacing: -1px;
+    line-height: 1;
+    color: var(--paper);
+    opacity: 0;
+    animation: fadeUp 0.7s ease forwards 0.25s;
+  }
+
+  .tagline {
+    font-family: 'Instrument Serif', serif;
+    font-style: italic;
+    font-size: 17px;
+    color: var(--sepia);
+    margin-top: 6px;
+    opacity: 0;
+    animation: fadeUp 0.7s ease forwards 0.4s;
+  }
+
+  .subtitle {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--charcoal);
+    display: inline-block;
+    opacity: 0;
+    animation: fadeUp 0.7s ease forwards 0.55s;
+  }
+
+  .derived {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    letter-spacing: 2px;
+    color: var(--sepia-dark);
+    margin-top: 8px;
+    opacity: 0;
+    animation: fadeUp 0.7s ease forwards 0.65s;
+  }
+
+  /* === MAIN FLOW === */
+  .diagram-wrapper {
+    padding: 36px 40px;
+    overflow-x: auto;
+    max-width: 1440px;
+    margin: 0 auto;
+  }
+
+  .flow-container {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0;
+    min-width: 1280px;
+  }
+
+  .flow-col {
+    flex-shrink: 0;
+    opacity: 0;
+    animation: fadeUp 0.6s ease forwards;
+  }
+
+  .col-header {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--sepia-dark);
+    text-align: center;
+    padding-bottom: 14px;
+    border-bottom: 1px solid rgba(196, 168, 124, 0.2);
+    margin-bottom: 14px;
+  }
+
+  .col-header span {
+    display: block;
+    font-size: 7px;
+    color: var(--muted);
+    margin-top: 3px;
+    letter-spacing: 2px;
+  }
+
+  /* connector arrows */
+  .conn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding-top: 90px;
+    width: 40px;
+    opacity: 0;
+    animation: fadeUp 0.4s ease forwards 0.4s;
+  }
+
+  .conn svg { width: 40px; height: 20px; }
+  .conn svg line { stroke: var(--sepia-dark); stroke-width: 1; stroke-dasharray: 3 2; opacity: 0.5; }
+  .conn svg polygon { fill: var(--sepia-dark); opacity: 0.5; }
+
+  .conn-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 7px;
+    color: var(--sepia-dark);
+    letter-spacing: 1px;
+    margin-top: 6px;
+    opacity: 0.5;
+    writing-mode: vertical-lr;
+  }
+
+  /* === CARDS === */
+  .card {
+    background: linear-gradient(135deg, rgba(240,235,227,0.05) 0%, rgba(240,235,227,0.015) 100%);
+    border: 1px solid rgba(196, 168, 124, 0.14);
+    border-radius: 2px;
+    padding: 14px;
+    margin-bottom: 10px;
+    opacity: 0;
+    transform: translateY(10px);
+    animation: cardIn 0.5s ease forwards;
+    transition: border-color 0.3s, box-shadow 0.3s;
+  }
+
+  .card:hover {
+    border-color: rgba(196, 168, 124, 0.3);
+    box-shadow: 0 2px 16px rgba(0,0,0,0.25);
+  }
+
+  .card h3 {
+    font-family: 'Playfair Display', serif;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--paper);
+    margin-bottom: 5px;
+    line-height: 1.3;
+  }
+
+  .card p {
+    font-size: 10.5px;
+    color: var(--muted);
+    line-height: 1.5;
+    font-weight: 300;
+  }
+
+  .tech-tag {
+    display: inline-block;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    letter-spacing: 1px;
+    color: var(--sepia);
+    background: rgba(196, 168, 124, 0.07);
+    border: 1px solid rgba(196, 168, 124, 0.14);
+    padding: 2px 6px;
+    margin-top: 7px;
+    margin-right: 3px;
+    border-radius: 1px;
+  }
+
+  /* === CONNECTORS (Instagram / X) === */
+  .platform-card {
+    background: rgba(240,235,227,0.03);
+    border: 1px solid rgba(196, 168, 124, 0.12);
+    border-radius: 2px;
+    padding: 16px 14px;
+    margin-bottom: 10px;
+    opacity: 0;
+    animation: slideRight 0.5s ease forwards;
+    transition: all 0.3s;
+  }
+
+  .platform-card:hover {
+    background: rgba(240,235,227,0.06);
+    border-color: rgba(196, 168, 124, 0.25);
+    transform: translateX(3px);
+  }
+
+  .platform-card .platform-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+
+  .platform-card .platform-icon {
+    font-size: 20px;
+    width: 28px;
+    text-align: center;
+  }
+
+  .platform-card .platform-name {
+    font-family: 'Playfair Display', serif;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--paper);
+  }
+
+  .platform-card .platform-auth {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    color: var(--sepia-dark);
+    letter-spacing: 1px;
+  }
+
+  .platform-card .endpoints {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(196, 168, 124, 0.08);
+  }
+
+  .platform-card .endpoint {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    color: var(--muted);
+    padding: 2px 0;
+    opacity: 0.7;
+  }
+
+  .base-connector {
+    background: rgba(240,235,227,0.025);
+    border: 1px dashed rgba(196, 168, 124, 0.15);
+    border-radius: 2px;
+    padding: 12px;
+    margin-bottom: 10px;
+    opacity: 0;
+    animation: cardIn 0.5s ease forwards 0.15s;
+  }
+
+  .base-connector h4 {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 2px;
+    color: var(--sepia);
+    margin-bottom: 4px;
+  }
+
+  .base-connector p {
+    font-size: 10px;
+    color: var(--muted);
+    line-height: 1.4;
+    font-weight: 300;
+  }
+
+  /* === OPENAI ANALYSIS CENTER === */
+  .openai-card {
+    background: linear-gradient(135deg, var(--openai-bg) 0%, rgba(13,31,26,0.5) 100%);
+    border: 1px solid rgba(16, 163, 127, 0.25);
+    border-radius: 3px;
+    padding: 22px 18px;
+    position: relative;
+    overflow: hidden;
+    opacity: 0;
+    animation: scaleIn 0.7s ease forwards 0.5s;
+  }
+
+  .openai-card::before {
+    content: '';
+    position: absolute;
+    top: -50%; left: -50%;
+    width: 200%; height: 200%;
+    background: radial-gradient(circle at center, rgba(16,163,127,0.05) 0%, transparent 60%);
+    animation: pulse 4s ease-in-out infinite;
+  }
+
+  .openai-card::after {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--openai-green), transparent);
+    opacity: 0.6;
+    animation: scanline 3s ease-in-out infinite;
+  }
+
+  .openai-badge {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--openai-green);
+    margin-bottom: 10px;
+    position: relative;
+  }
+
+  .openai-card h3 {
+    font-family: 'Playfair Display', serif;
+    font-size: 20px;
+    font-weight: 900;
+    color: var(--paper);
+    margin-bottom: 3px;
+    position: relative;
+  }
+
+  .openai-card .model-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    color: var(--openai-green);
+    opacity: 0.7;
+    margin-bottom: 14px;
+    position: relative;
+  }
+
+  .analysis-section {
+    position: relative;
+    margin-bottom: 12px;
+  }
+
+  .analysis-section h4 {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--sepia);
+    margin-bottom: 5px;
+  }
+
+  .analysis-section p {
+    font-size: 10.5px;
+    color: rgba(240,235,227,0.55);
+    line-height: 1.5;
+  }
+
+  .output-fields {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    margin-top: 6px;
+    position: relative;
+  }
+
+  .output-field {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    color: rgba(240,235,227,0.5);
+    padding: 3px 6px;
+    background: rgba(16,163,127,0.05);
+    border: 1px solid rgba(16,163,127,0.1);
+    border-radius: 1px;
+    text-align: center;
+    transition: color 0.2s;
+  }
+
+  .output-field:hover { color: var(--paper); }
+
+  /* === TRAINING LOOP === */
+  .training-card {
+    background: linear-gradient(135deg, var(--train-bg) 0%, rgba(31,26,13,0.5) 100%);
+    border: 1px solid rgba(212, 160, 23, 0.25);
+    border-radius: 3px;
+    padding: 18px 16px;
+    position: relative;
+    overflow: hidden;
+    opacity: 0;
+    animation: cardIn 0.5s ease forwards 0.7s;
+  }
+
+  .training-card::after {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--train-amber), transparent);
+    opacity: 0.4;
+  }
+
+  .training-badge {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--train-amber);
+    margin-bottom: 8px;
+  }
+
+  .training-card h3 {
+    font-family: 'Playfair Display', serif;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--paper);
+    margin-bottom: 6px;
+  }
+
+  .training-card p {
+    font-size: 10.5px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  .mode-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 4px;
+    margin-top: 8px;
+  }
+
+  .mode-pill {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    text-align: center;
+    padding: 4px 6px;
+    border: 1px solid rgba(212, 160, 23, 0.15);
+    background: rgba(212, 160, 23, 0.04);
+    color: rgba(212, 160, 23, 0.7);
+    border-radius: 1px;
+    transition: all 0.2s;
+  }
+
+  .mode-pill:hover {
+    border-color: var(--train-amber);
+    color: var(--train-amber);
+  }
+
+  /* feedback loop arrow */
+  .feedback-loop {
+    position: relative;
+    margin: 8px 0;
+    padding: 8px 12px;
+    border-left: 2px dashed rgba(212, 160, 23, 0.2);
+    opacity: 0;
+    animation: cardIn 0.5s ease forwards 0.8s;
+  }
+
+  .feedback-loop .loop-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 7px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--train-amber);
+    opacity: 0.6;
+  }
+
+  .feedback-loop .loop-desc {
+    font-size: 9.5px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  /* === STORAGE === */
+  .storage-card {
+    background: rgba(240,235,227,0.03);
+    border: 1px solid rgba(196,168,124,0.12);
+    border-radius: 2px;
+    padding: 14px;
+    margin-bottom: 8px;
+    opacity: 0;
+    animation: cardIn 0.5s ease forwards;
+  }
+
+  .storage-card h3 {
+    font-family: 'Playfair Display', serif;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--paper);
+    margin-bottom: 4px;
+  }
+
+  .storage-card .db-path {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    color: var(--sepia-dark);
+    margin-bottom: 6px;
+  }
+
+  .table-list {
+    list-style: none;
+    padding: 0;
+  }
+
+  .table-list li {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    color: var(--muted);
+    padding: 2px 0;
+    padding-left: 10px;
+    position: relative;
+  }
+
+  .table-list li::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 4px;
+    height: 1px;
+    background: var(--sepia-dark);
+  }
+
+  /* === OUTPUT CARD === */
+  .output-card {
+    background: linear-gradient(135deg, rgba(201,168,76,0.07) 0%, rgba(201,168,76,0.02) 100%);
+    border: 1px solid rgba(201,168,76,0.22);
+    border-radius: 2px;
+    padding: 20px 16px;
+    text-align: center;
+    opacity: 0;
+    animation: cardIn 0.5s ease forwards 0.9s;
+  }
+
+  .output-card .paper-icon {
+    font-size: 32px;
+    margin-bottom: 8px;
+    display: block;
+  }
+
+  .output-card h3 {
+    font-family: 'Playfair Display', serif;
+    font-size: 18px;
+    font-weight: 900;
+    color: var(--output-gold);
+    margin-bottom: 3px;
+  }
+
+  .output-card .frequency {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 2px;
+    color: var(--sepia);
+    margin-bottom: 10px;
+  }
+
+  .output-card p {
+    font-size: 10.5px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  /* === API ENDPOINTS STRIP === */
+  .api-strip {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 24px 28px;
+    border-top: 1px solid rgba(196,168,124,0.12);
+    border-bottom: 1px solid rgba(196,168,124,0.12);
+    opacity: 0;
+    animation: fadeUp 0.6s ease forwards 1s;
+  }
+
+  .api-strip h3 {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--sepia);
+    margin-bottom: 14px;
+    text-align: center;
+  }
+
+  .api-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+
+  .api-group h4 {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 6px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid rgba(196,168,124,0.08);
+  }
+
+  .api-endpoint {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 0;
+  }
+
+  .api-method {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 7px;
+    font-weight: 500;
+    letter-spacing: 1px;
+    padding: 1px 4px;
+    border-radius: 1px;
+    min-width: 28px;
+    text-align: center;
+  }
+
+  .api-method.get { color: var(--openai-green); border: 1px solid rgba(16,163,127,0.2); }
+  .api-method.post { color: var(--train-amber); border: 1px solid rgba(212,160,23,0.2); }
+  .api-method.put { color: var(--sepia); border: 1px solid rgba(196,168,124,0.2); }
+  .api-method.delete { color: #c0392b; border: 1px solid rgba(192,57,43,0.2); }
+
+  .api-path {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    color: rgba(240,235,227,0.5);
+  }
+
+  /* === FLOW SUMMARY === */
+  .flow-summary {
+    max-width: 1440px;
+    margin: 24px auto;
+    padding: 20px 28px;
+    border: 1px solid rgba(196,168,124,0.1);
+    background: rgba(240,235,227,0.015);
+    border-radius: 2px;
+    opacity: 0;
+    animation: fadeUp 0.6s ease forwards 1.1s;
+  }
+
+  .flow-summary h3 {
+    font-family: 'Playfair Display', serif;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--paper);
+    margin-bottom: 14px;
+    text-align: center;
+  }
+
+  .flow-steps {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    flex-wrap: wrap;
+  }
+
+  .flow-step {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .step-num {
+    font-family: 'Playfair Display', serif;
+    font-size: 18px;
+    font-weight: 900;
+    color: var(--sepia-dark);
+    opacity: 0.4;
+    min-width: 20px;
+    text-align: center;
+  }
+
+  .step-text {
+    font-family: 'Source Serif 4', serif;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .step-arrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14px;
+    color: var(--sepia-dark);
+    opacity: 0.3;
+    margin: 0 12px;
+  }
+
+  /* === LEGEND === */
+  .legend {
+    display: flex;
+    justify-content: center;
+    gap: 28px;
+    padding: 22px 40px;
+    flex-wrap: wrap;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .legend-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 1px;
+  }
+
+  .legend-dot.connectors { background: var(--sepia); }
+  .legend-dot.openai { background: var(--openai-green); }
+  .legend-dot.training { background: var(--train-amber); }
+  .legend-dot.output { background: var(--output-gold); }
+  .legend-dot.local { background: rgba(240,235,227,0.25); border: 1px solid var(--muted); }
+
+  .legend-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  /* === FOOTER === */
+  .footer {
+    text-align: center;
+    padding: 18px 40px 36px;
+    border-top: 3px double var(--sepia-dark);
+  }
+
+  .footer p {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  /* === ANIMATIONS === */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes cardIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes slideRight {
+    from { opacity: 0; transform: translateX(-10px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  @keyframes scaleIn {
+    from { opacity: 0; transform: scale(0.96); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+  @keyframes scanline {
+    0% { left: -100%; right: 100%; }
+    50% { left: 0; right: 0; }
+    100% { left: 100%; right: -100%; }
+  }
+
+  .platform-card:nth-child(1) { animation-delay: 0.1s; }
+  .platform-card:nth-child(2) { animation-delay: 0.2s; }
+
+  ::-webkit-scrollbar { height: 4px; }
+  ::-webkit-scrollbar-track { background: var(--ink); }
+  ::-webkit-scrollbar-thumb { background: var(--charcoal); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="edition">System Architecture &middot; Vol. II &middot; February 2026</div>
+  <h1>Newpaper</h1>
+  <div class="tagline">Same old news but, different.</div>
+  <div class="subtitle">Architecture &amp; Data Flow</div>
+  <div class="derived">Derived from Rizzma patterns &mdash; simplified</div>
+</header>
+
+<!-- === MAIN DIAGRAM === -->
+<div class="diagram-wrapper">
+  <div class="flow-container">
+
+    <!-- COL 1: Connectors (Sources) -->
+    <div class="flow-col" style="width: 210px; animation-delay: 0.1s;">
+      <div class="col-header">
+        I &mdash; Connectors
+        <span>Feed Ingestion</span>
+      </div>
+
+      <div class="platform-card" style="border-left: 2px solid rgba(193,53,132,0.4);">
+        <div class="platform-head">
+          <span class="platform-icon" style="color: var(--ig-pink);">&#9673;</span>
+          <div>
+            <div class="platform-name">Instagram</div>
+            <div class="platform-auth">Session Token &middot; Intercepted</div>
+          </div>
+        </div>
+        <div class="endpoints">
+          <div class="endpoint">/api/v1/feed/timeline/</div>
+          <div class="endpoint">/api/v1/discover/explore/</div>
+        </div>
+        <span class="tech-tag" style="margin-top: 6px;">instagrapi</span>
+      </div>
+
+      <div class="platform-card" style="border-left: 2px solid rgba(231,233,234,0.3);">
+        <div class="platform-head">
+          <span class="platform-icon" style="color: var(--x-white);">&#120143;</span>
+          <div>
+            <div class="platform-name">X.com</div>
+            <div class="platform-auth">Bearer + Cookies &middot; Intercepted</div>
+          </div>
+        </div>
+        <div class="endpoints">
+          <div class="endpoint">/2/timeline/home.json</div>
+          <div class="endpoint">GraphQL endpoints</div>
+        </div>
+        <span class="tech-tag" style="margin-top: 6px;">raw HTTP</span>
+      </div>
+
+      <div class="base-connector">
+        <h4>BaseConnector</h4>
+        <p>authenticate() &rarr; fetch_feed() &rarr; fetch_user_posts() &rarr; close()</p>
+      </div>
+
+      <div class="card" style="animation-delay: 0.25s;">
+        <h3>Session Store</h3>
+        <p>Tokens via mitmproxy / devtools export. Stored locally, never transmitted.</p>
+        <span class="tech-tag">data/sessions/</span>
+      </div>
+    </div>
+
+    <!-- Arrow -->
+    <div class="conn">
+      <svg viewBox="0 0 40 20"><line x1="4" y1="10" x2="32" y2="10"/><polygon points="32,6 40,10 32,14"/></svg>
+      <div class="conn-label">FeedItem</div>
+    </div>
+
+    <!-- COL 2: OpenAI Analysis -->
+    <div class="flow-col" style="width: 260px; animation-delay: 0.3s;">
+      <div class="col-header" style="color: var(--openai-green); border-color: rgba(16,163,127,0.25);">
+        II &mdash; Analysis
+        <span>OpenAI-Powered</span>
+      </div>
+
+      <div class="openai-card">
+        <div class="openai-badge">Single-Phase Analysis</div>
+        <h3>OpenAI Analyzer</h3>
+        <div class="model-tag">gpt-4o-mini &middot; Cost-Effective</div>
+
+        <div class="analysis-section">
+          <h4>Input Context</h4>
+          <p>Feed item content + user preference profile + last 50 like/dislike training signals.</p>
+        </div>
+
+        <div class="analysis-section">
+          <h4>Analysis Output</h4>
+          <div class="output-fields">
+            <span class="output-field">relevance 0-10</span>
+            <span class="output-field">topic_tags</span>
+            <span class="output-field">sentiment</span>
+            <span class="output-field">quality</span>
+          </div>
+        </div>
+
+        <div class="analysis-section" style="margin-bottom: 0;">
+          <h4>Pipeline</h4>
+          <p>Content + preferences + training context &rarr; structured JSON scoring &rarr; threshold filter.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Arrow -->
+    <div class="conn">
+      <svg viewBox="0 0 40 20"><line x1="4" y1="10" x2="32" y2="10"/><polygon points="32,6 40,10 32,14"/></svg>
+      <div class="conn-label">score</div>
+    </div>
+
+    <!-- COL 3: Training + Curation -->
+    <div class="flow-col" style="width: 230px; animation-delay: 0.5s;">
+      <div class="col-header" style="color: var(--train-amber); border-color: rgba(212,160,23,0.25);">
+        III &mdash; Training
+        <span>Preference Learning</span>
+      </div>
+
+      <div class="training-card">
+        <div class="training-badge">Feedback Loop</div>
+        <h3>Like / Dislike Engine</h3>
+        <p>Binary signal trains curation. Rizzma swipe pattern adapted for feed items.</p>
+        <div class="mode-grid">
+          <span class="mode-pill">Watch</span>
+          <span class="mode-pill">Auto</span>
+          <span class="mode-pill">Calibrate</span>
+        </div>
+      </div>
+
+      <div class="card" style="animation-delay: 0.75s;">
+        <h3>Threshold Calibration</h3>
+        <p>F1 score optimization. Sweeps 1.0&ndash;9.0 in 0.5 steps. Balances precision &amp; recall.</p>
+        <span class="tech-tag">Dynamic</span>
+        <span class="tech-tag">Auto-Tune</span>
+      </div>
+
+      <div class="feedback-loop">
+        <div class="loop-label">Feedback &rarr; Analysis</div>
+        <div class="loop-desc">Labels refine next batch's training context window (50 decisions)</div>
+      </div>
+
+      <div class="card" style="animation-delay: 0.85s;">
+        <h3>Curation Metrics</h3>
+        <p>Precision, recall, F1, like rate, score distribution, accuracy over time.</p>
+        <span class="tech-tag">Analytics</span>
+      </div>
+    </div>
+
+    <!-- Arrow -->
+    <div class="conn">
+      <svg viewBox="0 0 40 20"><line x1="4" y1="10" x2="32" y2="10"/><polygon points="32,6 40,10 32,14"/></svg>
+      <div class="conn-label">persist</div>
+    </div>
+
+    <!-- COL 4: Storage -->
+    <div class="flow-col" style="width: 190px; animation-delay: 0.65s;">
+      <div class="col-header">
+        IV &mdash; Storage
+        <span>SQLite &middot; Local</span>
+      </div>
+
+      <div class="storage-card" style="animation-delay: 0.7s;">
+        <h3>newpaper.db</h3>
+        <div class="db-path">data/newpaper.db</div>
+        <ul class="table-list">
+          <li>feed_items</li>
+          <li>analyses</li>
+          <li>user_labels</li>
+          <li>preferences</li>
+          <li>threshold_history</li>
+        </ul>
+      </div>
+
+      <div class="card" style="animation-delay: 0.8s;">
+        <h3>Sessions</h3>
+        <p>Platform tokens stored as local JSON. instagram.json, x.json.</p>
+        <span class="tech-tag">data/sessions/</span>
+      </div>
+
+      <div class="card" style="animation-delay: 0.9s;">
+        <h3>Preferences</h3>
+        <p>Key-value JSON. Topics, interests, tone. Updated via API or training signals.</p>
+      </div>
+    </div>
+
+    <!-- Arrow -->
+    <div class="conn">
+      <svg viewBox="0 0 40 20"><line x1="4" y1="10" x2="32" y2="10"/><polygon points="32,6 40,10 32,14"/></svg>
+      <div class="conn-label">compile</div>
+    </div>
+
+    <!-- COL 5: Output -->
+    <div class="flow-col" style="width: 200px; animation-delay: 0.8s;">
+      <div class="col-header" style="color: var(--output-gold); border-color: rgba(201,168,76,0.25);">
+        V &mdash; The Paper
+        <span>Daily HTML Output</span>
+      </div>
+
+      <div class="output-card">
+        <span class="paper-icon">&#128240;</span>
+        <h3>HTML Paper</h3>
+        <div class="frequency">Delivered Every Day</div>
+        <p>Curated feed compiled into newspaper-style HTML. Scored, filtered, personalized.</p>
+        <div style="margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(201,168,76,0.12);">
+          <span class="tech-tag" style="border-color: rgba(201,168,76,0.18); color: var(--output-gold);">Template</span>
+          <span class="tech-tag" style="border-color: rgba(201,168,76,0.18); color: var(--output-gold);">Daily Cron</span>
+        </div>
+      </div>
+
+      <div class="card" style="animation-delay: 1s;">
+        <h3>Feed Reader UI</h3>
+        <p>Interactive interface for browsing curated feed. Like/dislike training integrated.</p>
+        <span class="tech-tag">ui/</span>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- === API STRIP === -->
+<div class="api-strip">
+  <h3>FastAPI &mdash; server.py &mdash; 127.0.0.1:8000</h3>
+  <div class="api-grid">
+    <div class="api-group">
+      <h4>Connectors</h4>
+      <div class="api-endpoint">
+        <span class="api-method post">POST</span>
+        <span class="api-path">/connect/{platform}</span>
+      </div>
+      <div class="api-endpoint">
+        <span class="api-method get">GET</span>
+        <span class="api-path">/connect/{platform}/status</span>
+      </div>
+      <div class="api-endpoint">
+        <span class="api-method delete">DEL</span>
+        <span class="api-path">/connect/{platform}</span>
+      </div>
+    </div>
+    <div class="api-group">
+      <h4>Feed</h4>
+      <div class="api-endpoint">
+        <span class="api-method get">GET</span>
+        <span class="api-path">/feed</span>
+      </div>
+      <div class="api-endpoint">
+        <span class="api-method get">GET</span>
+        <span class="api-path">/feed/all</span>
+      </div>
+      <div class="api-endpoint">
+        <span class="api-method post">POST</span>
+        <span class="api-path">/feed/refresh</span>
+      </div>
+    </div>
+    <div class="api-group">
+      <h4>Training</h4>
+      <div class="api-endpoint">
+        <span class="api-method post">POST</span>
+        <span class="api-path">/train/{id}/like</span>
+      </div>
+      <div class="api-endpoint">
+        <span class="api-method post">POST</span>
+        <span class="api-path">/train/{id}/dislike</span>
+      </div>
+      <div class="api-endpoint">
+        <span class="api-method post">POST</span>
+        <span class="api-path">/train/calibrate</span>
+      </div>
+      <div class="api-endpoint">
+        <span class="api-method get">GET</span>
+        <span class="api-path">/train/metrics</span>
+      </div>
+    </div>
+    <div class="api-group">
+      <h4>Preferences</h4>
+      <div class="api-endpoint">
+        <span class="api-method get">GET</span>
+        <span class="api-path">/preferences</span>
+      </div>
+      <div class="api-endpoint">
+        <span class="api-method put">PUT</span>
+        <span class="api-path">/preferences</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- === FLOW SUMMARY === -->
+<div class="flow-summary">
+  <h3>The Cycle</h3>
+  <div class="flow-steps">
+    <div class="flow-step">
+      <span class="step-num">1</span>
+      <span class="step-text">Session tokens</span>
+    </div>
+    <span class="step-arrow">&rarr;</span>
+    <div class="flow-step">
+      <span class="step-num">2</span>
+      <span class="step-text">Fetch feeds</span>
+    </div>
+    <span class="step-arrow">&rarr;</span>
+    <div class="flow-step">
+      <span class="step-num">3</span>
+      <span class="step-text">OpenAI analysis</span>
+    </div>
+    <span class="step-arrow">&rarr;</span>
+    <div class="flow-step">
+      <span class="step-num">4</span>
+      <span class="step-text">Score &amp; filter</span>
+    </div>
+    <span class="step-arrow">&rarr;</span>
+    <div class="flow-step">
+      <span class="step-num">5</span>
+      <span class="step-text">Like / dislike</span>
+    </div>
+    <span class="step-arrow">&rarr;</span>
+    <div class="flow-step">
+      <span class="step-num">6</span>
+      <span class="step-text">Calibrate</span>
+    </div>
+    <span class="step-arrow">&rarr;</span>
+    <div class="flow-step">
+      <span class="step-num">7</span>
+      <span class="step-text">HTML paper</span>
+    </div>
+    <span class="step-arrow" style="color: var(--train-amber);">&#8634;</span>
+  </div>
+</div>
+
+<!-- Legend -->
+<div class="legend">
+  <div class="legend-item">
+    <div class="legend-dot connectors"></div>
+    <span class="legend-label">Connectors</span>
+  </div>
+  <div class="legend-item">
+    <div class="legend-dot openai"></div>
+    <span class="legend-label">OpenAI Analysis</span>
+  </div>
+  <div class="legend-item">
+    <div class="legend-dot training"></div>
+    <span class="legend-label">Training Loop</span>
+  </div>
+  <div class="legend-item">
+    <div class="legend-dot output"></div>
+    <span class="legend-label">Daily Paper</span>
+  </div>
+  <div class="legend-item">
+    <div class="legend-dot local"></div>
+    <span class="legend-label">Local-First</span>
+  </div>
+</div>
+
+<footer class="footer">
+  <p>Newpaper &middot; Local-First &middot; Two Connectors, One Persona &middot; 2026</p>
+</footer>
+
+</body>
+</html>
